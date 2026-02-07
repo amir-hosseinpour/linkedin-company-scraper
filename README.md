@@ -1,26 +1,26 @@
 # LinkedIn Company Posts Scraper
 
-A Playwright-based tool that scrapes posts from LinkedIn company pages. Extracts post text, author info, engagement metrics, media URLs, and timestamps into structured JSON.
+![Architecture](assets/architecture-diagram.png)
 
-## Features
+Scrapes posts from LinkedIn company pages and saves them as JSON. Uses Playwright to drive a real browser, authenticates with your session cookies, scrolls the feed, and pulls out text, authors, engagement numbers, and media links.
 
-- Cookie-based authentication (no API keys needed)
-- Automatic cookie extraction tool (opens browser, auto-detects login)
-- Infinite scroll handling with configurable limits
-- "See more" expansion for truncated posts
-- Deduplication and validation
-- Resilient text extraction with multi-selector fallbacks
-- Rate limiting with human-like jitter
-- Headless or visible browser modes
-- Structured JSON output with metadata
+LinkedIn doesn't have a public API for company posts. This gets around that.
+
+## How it works
+
+1. You log into LinkedIn in a browser window. The tool grabs your cookies.
+2. It opens a headless Chromium instance, injects those cookies, and navigates to the company's posts page.
+3. It scrolls down, clicks "see more" buttons, and extracts post data from the DOM.
+4. Posts get deduplicated and written to a JSON file.
+
+LinkedIn changes their DOM frequently, so the extractor tries multiple CSS selectors and falls back to grabbing `innerText` from parent containers if the specific selectors fail.
 
 ## Requirements
 
-- [Bun](https://bun.sh) runtime
-- Chromium (installed automatically via Playwright)
+- [Bun](https://bun.sh)
 - A LinkedIn account
 
-## Installation
+## Setup
 
 ```bash
 git clone https://github.com/YOUR_USERNAME/linkedin-company-scraper.git
@@ -29,56 +29,46 @@ bun install
 bunx playwright install chromium
 ```
 
-## Quick Start
+## Usage
 
-### 1. Extract LinkedIn Cookies
-
-The scraper needs your LinkedIn session cookies. Run the extractor -- it opens a browser, you log in, and it saves your cookies automatically:
+### Get your cookies first
 
 ```bash
 bun run extract-cookies.ts
 ```
 
-This creates/updates a `.env` file with your cookies in JSON format (preserving httpOnly/secure/sameSite attributes).
+A browser opens. Log into LinkedIn. The tool detects your login automatically (polls for the `li_at` cookie), grabs all 25+ cookies with their original attributes, and writes them to `.env` as JSON.
 
-### 2. Scrape Posts
+### Scrape
 
 ```bash
-# Scrape posts from a company
 bun run src/index.ts acme-corp
-
-# Limit to 30 posts
 bun run src/index.ts acme-corp --max-posts 30
-
-# Visible browser (useful for debugging)
 bun run src/index.ts acme-corp --max-posts 10 --no-headless
-
-# Custom output directory
 bun run src/index.ts acme-corp --output ./my-data
 ```
 
-## CLI Options
+The company slug is the part after `/company/` in the LinkedIn URL. So `https://www.linkedin.com/company/acme-corp/` becomes `acme-corp`.
+
+### CLI reference
 
 ```
-USAGE:
-  bun run src/index.ts [OPTIONS] <company-slug>
+bun run src/index.ts [OPTIONS] <company-slug>
 
-ARGUMENTS:
-  <company-slug>         LinkedIn company URL or slug
-
-OPTIONS:
-  -c, --company <url>    Company URL or slug (alternative to positional arg)
+  -c, --company <url>    Company URL or slug
   -o, --output <path>    Output directory (default: ./output)
-  -f, --filename <name>  Custom output filename (without extension)
-  -m, --max-posts <n>    Maximum posts to scrape (default: unlimited)
-  -d, --delay <ms>       Delay between actions in ms (default: 2000)
-  --cookies <file>       Path to cookies file (default: from .env)
+  -f, --filename <name>  Output filename without extension
+  -m, --max-posts <n>    Stop after n posts
+  -d, --delay <ms>       Delay between scrolls (default: 2000)
   --no-headless          Show the browser window
-  --verbose              Enable verbose logging
-  -h, --help             Show help
+  --verbose              More logging
+  --cookies <file>       Cookies file path (default: .env)
+  -h, --help             Help
 ```
 
-## Output Format
+## Output
+
+Each run produces a JSON file in `./output/`:
 
 ```json
 {
@@ -97,28 +87,16 @@ OPTIONS:
     {
       "id": "urn:li:activity:1234567890",
       "url": "https://www.linkedin.com/feed/update/urn:li:activity:1234567890/",
-      "text": "Full post text content...",
+      "text": "The actual post text goes here...",
       "author": {
         "name": "Company Name",
         "profileUrl": "/company/acme-corp/",
         "headline": "Industry description"
       },
       "publishedAt": "2026-02-01T12:00:00.000Z",
-      "engagement": {
-        "likes": 42,
-        "comments": 5,
-        "reposts": 3
-      },
-      "media": {
-        "images": [],
-        "videos": [],
-        "documents": []
-      },
-      "metadata": {
-        "scrapedAt": "2026-02-06T20:00:00.000Z",
-        "type": "text",
-        "isTruncated": false
-      }
+      "engagement": { "likes": 42, "comments": 5, "reposts": 3 },
+      "media": { "images": [], "videos": [], "documents": [] },
+      "metadata": { "scrapedAt": "2026-02-06T20:00:00.000Z", "type": "text", "isTruncated": false }
     }
   ]
 }
@@ -126,69 +104,51 @@ OPTIONS:
 
 ## Configuration
 
-Copy `.env.example` to `.env` and configure:
-
 ```bash
 cp .env.example .env
 ```
 
-| Variable | Required | Default | Description |
+Most of this you won't need to touch. The cookie extractor handles the important part.
+
+| Variable | Required | Default | What it does |
 |----------|----------|---------|-------------|
-| `LINKEDIN_COOKIES` | Yes | - | Session cookies (set by `extract-cookies.ts`) |
-| `COMPANY_URL` | No | - | Default company to scrape |
-| `HEADLESS` | No | `true` | Run browser in headless mode |
-| `MAX_POSTS` | No | `0` (unlimited) | Maximum posts to extract |
-| `SCROLL_DELAY_MS` | No | `2000` | Delay between scroll actions |
-| `MAX_SCROLL_ATTEMPTS` | No | `100` | Maximum scroll attempts |
+| `LINKEDIN_COOKIES` | Yes | - | Set automatically by `extract-cookies.ts` |
+| `HEADLESS` | No | `true` | Hide the browser window |
+| `MAX_POSTS` | No | `0` | Post limit. 0 means no limit. |
+| `SCROLL_DELAY_MS` | No | `2000` | Milliseconds between scrolls |
 
-## Cookie Expiration
+## When cookies expire
 
-LinkedIn cookies expire periodically. If you see `ERR_TOO_MANY_REDIRECTS` or the scraper returns 0 posts, re-run:
+LinkedIn cookies die after a while. You'll know because the scraper either returns 0 posts or throws `ERR_TOO_MANY_REDIRECTS`. Fix it by running the cookie extractor again:
 
 ```bash
 bun run extract-cookies.ts
 ```
 
-## Project Structure
+## Project layout
 
 ```
 src/
-  index.ts              # Main entry point
-  types/index.ts        # TypeScript type definitions
-  auth/
-    authHandler.ts      # Authentication management
-    cookieParser.ts     # Cookie parsing (string + JSON formats)
-  browser/
-    browserManager.ts   # Playwright browser lifecycle
+  index.ts                # Entry point
+  types/index.ts          # Type definitions
+  auth/                   # Cookie parsing, session validation
+  browser/                # Playwright browser management
   scraper/
-    scraperEngine.ts    # Main scraping orchestrator
-    pageNavigator.ts    # LinkedIn page navigation
-    scrollHandler.ts    # Infinite scroll logic
-    postExtractor.ts    # DOM element -> post data
-    expansionHandler.ts # "See more" button clicking
-  storage/
-    storageManager.ts   # JSON file output
-    deduplication.ts    # Post deduplication
-  cli/
-    argsParser.ts       # CLI argument parsing
-    progressDisplay.ts  # Progress output
-    summaryReporter.ts  # Summary report
-  utils/
-    selectors.ts        # LinkedIn CSS selectors
-    validation.ts       # Post data validation
-    errorHandler.ts     # Error handling utilities
-    rateLimiter.ts      # Rate limiting
-    humanBehavior.ts    # Anti-detection delays
-    logger.ts           # Logging
-  errors/
-    ScraperError.ts     # Custom error classes
-extract-cookies.ts      # Cookie extraction tool
+    scraperEngine.ts      # Orchestrates the whole run
+    pageNavigator.ts      # Navigates to company page, checks auth
+    scrollHandler.ts      # Infinite scroll loop
+    postExtractor.ts      # Pulls data out of DOM elements
+    expansionHandler.ts   # Clicks "see more" buttons
+  storage/                # JSON output, deduplication
+  cli/                    # Argument parsing, progress display
+  utils/                  # Selectors, rate limiting, validation
+extract-cookies.ts        # Cookie extraction tool
 ```
 
-## Disclaimer
+## Heads up
 
-This tool is for educational and research purposes. Scraping LinkedIn may violate their Terms of Service. Use responsibly and at your own risk.
+Scraping LinkedIn probably violates their terms of service. This is a research tool. What you do with it is on you.
 
 ## License
 
-[GNU General Public License v3.0](LICENSE)
+[GPL-3.0](LICENSE)
