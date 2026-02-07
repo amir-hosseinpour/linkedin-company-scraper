@@ -1,0 +1,31 @@
+{
+  "name": "linkedin-company-scraper",
+  "version": "1.0.0",
+  "description": "Playwright-based LinkedIn company posts scraper with cookie auth, infinite scroll, and JSON output",
+  "type": "module",
+  "license": "GPL-3.0",
+  "keywords": [
+    "linkedin",
+    "scraper",
+    "playwright",
+    "company-posts",
+    "web-scraping"
+  ],
+  "scripts": {
+    "start": "bun run src/index.ts",
+    "scrape": "bun run src/index.ts",
+    "extract-cookies": "bun run extract-cookies.ts",
+    "test": "bun test",
+    "build": "bun build src/index.ts --outdir dist",
+    "typecheck": "bunx tsc --noEmit"
+  },
+  "dependencies": {
+    "playwright": "^1.48.0",
+    "dotenv": "^16.4.5",
+    "winston": "^3.17.0"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^5.0.0"
+  }
+}
